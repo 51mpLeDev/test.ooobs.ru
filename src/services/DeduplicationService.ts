@@ -156,6 +156,9 @@ function mergeGroup(
   };
 }
 
+/** Minimum final amount to keep a merged client in the response. */
+export const MIN_CLIENT_AMOUNT = 200;
+
 export function deduplicate(records: NormalizedRecord[]): DedupResult {
   const shared = findSharedContacts(records);
   const uf = clusterByContacts(records, shared);
@@ -163,13 +166,20 @@ export function deduplicate(records: NormalizedRecord[]): DedupResult {
   const byId = new Map(records.map((r) => [r.id, r]));
   const groups = uf.groups();
 
-  const clients: MergedClient[] = [];
+  const mergedClients: MergedClient[] = [];
   for (const memberIds of groups.values()) {
     const group = memberIds
       .map((id) => byId.get(id))
       .filter((r): r is NormalizedRecord => Boolean(r));
-    clients.push(mergeGroup(group, shared));
+    mergedClients.push(mergeGroup(group, shared));
   }
+
+  // duplicates_merged uses group count BEFORE the amount threshold filter.
+  const groupsBeforeAmountFilter = mergedClients.length;
+  const duplicates_merged = records.length - groupsBeforeAmountFilter;
+
+  // Client amendment: drop merged clients with final amount < 200.
+  const clients = mergedClients.filter((c) => c.amount >= MIN_CLIENT_AMOUNT);
 
   // Stable deterministic order for reproducible responses.
   clients.sort((a, b) => {
@@ -180,9 +190,6 @@ export function deduplicate(records: NormalizedRecord[]): DedupResult {
     );
   });
 
-  const unique_clients = clients.length;
-  const duplicates_merged = records.length - unique_clients;
-
   return {
     clients,
     stats: {
@@ -190,7 +197,7 @@ export function deduplicate(records: NormalizedRecord[]): DedupResult {
       erp_fetched: 0,
       records_dropped: 0,
       duplicates_merged,
-      unique_clients,
+      unique_clients: clients.length,
     },
     sharedContacts: [...shared].sort(),
   };
