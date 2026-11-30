@@ -1,6 +1,11 @@
 # Client Deduplication Service (CRM + 1C)
 
-Production-ready сервис объединения дубликатов клиентов из CRM и 1С.
+Сервис объединения дубликатов клиентов из CRM и 1С для тестового задания «Бизнес Системы».
+
+Публичный API:
+
+- `GET /health` — healthcheck
+- `GET /result` — объединённые клиенты и статистика
 
 ## Стек
 
@@ -8,9 +13,10 @@ Production-ready сервис объединения дубликатов кли
 - TypeScript
 - Express
 - Vitest
-- Native fetch
+- Native `fetch`
+- PM2 + Nginx (production на `46.8.200.9`)
 
-## Быстрый старт
+## Быстрый старт (локально)
 
 ```bash
 cp .env.example .env
@@ -21,47 +27,66 @@ npm run build
 npm start
 ```
 
-Эндпоинты:
-
-- `GET /health` — healthcheck
-- `GET /result` — объединённые клиенты + статистика
+Сервис слушает `PORT` (по умолчанию `3000`).
 
 ## Переменные окружения
 
 | Переменная | Описание |
 |---|---|
-| `UPSTREAM_API_TOKEN` | Токен upstream API (не коммитить) |
-| `UPSTREAM_API_BASE_URL` | Базовый URL API (по умолчанию `https://test.ooobs.ru`) |
-| `PORT` | Порт HTTP (Render задаёт сам) |
-| `CACHE_TTL_MS` | TTL кэша результата (мс) |
+| `UPSTREAM_API_TOKEN` | Токен upstream API (**не коммитить**) |
+| `UPSTREAM_API_BASE_URL` | Базовый URL API (`https://test.ooobs.ru`) |
+| `PORT` | HTTP-порт приложения |
+| `CACHE_TTL_MS` | TTL кэша `/result` в миллисекундах |
+
+Пример: `.env.example`. Локальный `.env` в `.gitignore`.
 
 ## Алгоритм
 
-1. Параллельно забираем все страницы CRM и ERP с лимитом concurrency.
-2. Нормализуем телефоны (`+7XXXXXXXXXX`) и email.
-3. Отбрасываем CRM `status: spam` (trim + lowercase) и записи без валидных контактов → `records_dropped`.
-4. Помечаем служебные контакты: контакт, который связывает ≥3 независимых групп (кластеризация без этого контакта).
-5. Union-Find объединяет записи по оставшимся телефонам/email транзитивно.
-6. Имя берётся из самой свежей записи; `amount` = сумма CRM `amount` + ERP `balance`.
-7. **После объединения** исключаем клиентов с итоговым `amount < 200` (мелочёвка). Это не увеличивает `records_dropped`.
+1. Параллельно забрать все страницы CRM и ERP (по `total_pages`, с concurrency limit, timeout, без частичного успеха).
+2. Нормализовать телефоны → `+7XXXXXXXXXX`, email → trim + lowercase.
+3. Исключить CRM `status: spam` (trim + lowercase) и записи без валидных контактов → `records_dropped`.
+4. Найти служебные контакты: контакт связывает ≥3 независимых групп (кластеризация без этого контакта) — не участвует в merge и не попадает в итог.
+5. Union-Find: транзитивное объединение по оставшимся телефонам/email (CRM↔ERP и внутри источников).
+6. Имя — из самой свежей `updated_at` / `changed`; `amount` = сумма CRM `amount` + ERP `balance`.
+7. После объединения исключить клиентов с итоговым `amount < 200`.
 
 ### Статистика
 
 - `records_dropped` — только spam и записи без валидных контактов (до объединения).
 - `duplicates_merged` = число допущенных исходных записей − число групп **до** фильтра `amount < 200`.
-- `unique_clients` = длина итогового `clients[]` (после фильтра по сумме).
+- `unique_clients` = длина итогового `clients[]`.
 
-## Деплой (Render)
+## Структура
 
-1. Создайте Web Service из репозитория.
-2. Build: `npm ci && npm run build`
-3. Start: `npm start`
-4. Добавьте `UPSTREAM_API_TOKEN` в Environment.
-5. `render.yaml` уже подготовлен.
+```text
+src/
+  clients/          # CrmClient, ErpClient
+  services/         # fetch, normalize, dedup, merge, result cache
+  routes/           # /result, /health
+  utils/            # UnionFind, http helpers
+  app.ts
+  server.ts
+tests/
+```
 
-Или через CLI:
+## Production (свой сервер)
+
+Деплой на существующий сервер `46.8.200.9` отдельным каталогом, отдельным портом и отдельным процессом PM2 + Nginx reverse proxy.
+
+Не размещать секреты в Git: только серверный `.env`.
+
+### Пример запуска под PM2
 
 ```bash
-# после авторизации в Render
-render blueprint apply
+npm ci
+npm run build
+pm2 start dist/server.js --name client-dedup --env production
 ```
+
+## Тесты
+
+```bash
+npm test
+```
+
+Покрыты нормализация, spam, shared contacts, транзитивное объединение, порог `amount < 200`, HTTP integration с mock upstream.
