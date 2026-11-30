@@ -71,16 +71,33 @@ tests/
 
 ## Production (свой сервер)
 
-Деплой на существующий сервер `46.8.200.9` отдельным каталогом, отдельным портом и отдельным процессом PM2 + Nginx reverse proxy.
+Сервер: `46.8.200.9` (SSH порт `35148`).
 
-Не размещать секреты в Git: только серверный `.env`.
+Размещение **не затрагивает** существующие проекты (`/var/www/game-keys`, `/var/www/yandex-map-parser`):
 
-### Пример запуска под PM2
+| Параметр | Значение |
+|---|---|
+| Каталог | `/var/www/test.ooobs.ru` |
+| Процесс PM2 | `client-dedup` |
+| Порт | `3100` |
+| Секреты | только серверный `/var/www/test.ooobs.ru/.env` |
+| Публичный HTTPS | через edge nginx `game-keys-nginx` на домене `simpledev.botsaray.ru` |
+
+Публичные URL:
+
+- https://simpledev.botsaray.ru/health
+- https://simpledev.botsaray.ru/result
+
+Бэкап nginx: `/var/www/game-keys/docker/nginx/backups/`.
+
+### Пример обновления
 
 ```bash
+cd /var/www/test.ooobs.ru
+git pull --ff-only
 npm ci
 npm run build
-pm2 start dist/server.js --name client-dedup --env production
+pm2 restart client-dedup
 ```
 
 ## Тесты
