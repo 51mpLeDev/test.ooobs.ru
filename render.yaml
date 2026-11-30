@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: client-dedup-service
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: UPSTREAM_API_BASE_URL
+        value: https://test.ooobs.ru
+      - key: UPSTREAM_API_TOKEN
+        sync: false
+      - key: CACHE_TTL_MS
+        value: "60000"
