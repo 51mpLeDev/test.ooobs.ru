@@ -2,10 +2,16 @@
 
 Сервис объединения дубликатов клиентов из CRM и 1С для тестового задания «Бизнес Системы».
 
-Публичный API:
+Публичный API (production prefix `/ooobs-task`):
 
-- `GET /health` — healthcheck
-- `GET /result` — объединённые клиенты и статистика
+- `GET /ooobs-task/` — индекс сервиса
+- `GET /ooobs-task/health` — healthcheck
+- `GET /ooobs-task/result` — объединённые клиенты и статистика
+
+Live:
+
+- https://simpledev.botsaray.ru/ooobs-task/health
+- https://simpledev.botsaray.ru/ooobs-task/result
 
 ## Стек
 
@@ -36,6 +42,7 @@ npm start
 | `UPSTREAM_API_TOKEN` | Токен upstream API (**не коммитить**) |
 | `UPSTREAM_API_BASE_URL` | Базовый URL API (`https://test.ooobs.ru`) |
 | `PORT` | HTTP-порт приложения |
+| `BASE_PATH` | URL-префикс (`/ooobs-task` в production) |
 | `CACHE_TTL_MS` | TTL кэша `/result` в миллисекундах |
 
 Пример: `.env.example`. Локальный `.env` в `.gitignore`.
@@ -81,12 +88,13 @@ tests/
 | Процесс PM2 | `client-dedup` |
 | Порт | `3100` |
 | Секреты | только серверный `/var/www/test.ooobs.ru/.env` |
-| Публичный HTTPS | через edge nginx `game-keys-nginx` на домене `simpledev.botsaray.ru` |
+| Публичный HTTPS | `simpledev.botsaray.ru/ooobs-task/*` через edge nginx `game-keys-nginx` |
 
 Публичные URL:
 
-- https://simpledev.botsaray.ru/health
-- https://simpledev.botsaray.ru/result
+- https://simpledev.botsaray.ru/ooobs-task/
+- https://simpledev.botsaray.ru/ooobs-task/health
+- https://simpledev.botsaray.ru/ooobs-task/result
 
 Бэкап nginx: `/var/www/game-keys/docker/nginx/backups/`.
 

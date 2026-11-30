@@ -125,7 +125,7 @@ describe('HTTP /result integration', () => {
       60_000,
     );
 
-    const app = createApp(resultService);
+    const app = createApp(resultService, '');
     const server = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => server.once('listening', () => resolve()));
     const { port } = server.address() as AddressInfo;
@@ -162,5 +162,53 @@ describe('HTTP /result integration', () => {
     const res = await fetch(`${appBase}/health`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: 'ok' });
+  });
+});
+
+describe('HTTP base path /ooobs-task', () => {
+  let closeUpstream: () => Promise<void>;
+  let closeApp: () => Promise<void>;
+  let appBase: string;
+
+  beforeAll(async () => {
+    const upstream = await startMockUpstream();
+    closeUpstream = upstream.close;
+
+    const crmClient = new CrmClient(upstream.baseUrl, 'test-token', 3, 5000);
+    const erpClient = new ErpClient(upstream.baseUrl, 'test-token', 3, 5000);
+    const resultService = new ResultService(
+      new DataFetchService(crmClient, erpClient),
+      new ClientMergeService(),
+      new DeduplicationService(),
+      60_000,
+    );
+
+    const app = createApp(resultService, '/ooobs-task');
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+    const { port } = server.address() as AddressInfo;
+    appBase = `http://127.0.0.1:${port}/ooobs-task`;
+    closeApp = () =>
+      new Promise((r, j) => server.close((err) => (err ? j(err) : r())));
+  });
+
+  afterAll(async () => {
+    await closeApp();
+    await closeUpstream();
+  });
+
+  it('serves index, health and result under prefix', async () => {
+    const index = await fetch(`${appBase}/`);
+    expect(index.status).toBe(200);
+    expect((await index.json()).service).toBe('client-dedup');
+
+    const health = await fetch(`${appBase}/health`);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ status: 'ok' });
+
+    const result = await fetch(`${appBase}/result`);
+    expect(result.status).toBe(200);
+    const body = await result.json();
+    expect(body.stats.unique_clients).toBe(1);
   });
 });

@@ -5,6 +5,16 @@ import { HttpError } from '../utils/http.js';
 export function createResultRouter(resultService: ResultService): Router {
   const router = Router();
 
+  router.get(['/', ''], (_req, res) => {
+    res.json({
+      service: 'client-dedup',
+      endpoints: {
+        health: 'health',
+        result: 'result',
+      },
+    });
+  });
+
   router.get('/result', async (_req, res) => {
     try {
       const data = await resultService.getResult();

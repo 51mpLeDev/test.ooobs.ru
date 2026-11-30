@@ -8,8 +8,16 @@ function required(name: string): string {
   return value;
 }
 
+function normalizeBasePath(raw: string | undefined): string {
+  const value = (raw ?? '').trim();
+  if (!value || value === '/') return '';
+  return `/${value.replace(/^\/+|\/+$/g, '')}`;
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 3000),
+  /** Public URL prefix, e.g. `/ooobs-task`. Empty means routes at root. */
+  basePath: normalizeBasePath(process.env.BASE_PATH),
   upstreamBaseUrl: (process.env.UPSTREAM_API_BASE_URL ?? 'https://test.ooobs.ru').replace(
     /\/$/,
     '',
